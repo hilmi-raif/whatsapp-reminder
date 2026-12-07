@@ -1,0 +1,141 @@
+name: Auto-merge WhatsMeow
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  auto-merge:
+    name: Merge passing WhatsMeow PR or Release PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      (
+        github.event.workflow_run.head_branch == 'deps/whatsmeow' ||
+        github.event.workflow_run.head_branch == 'release-please--branches--main'
+      )
+    steps:
+      - name: Verify and squash-merge WhatsMeow PR or WhatsMeow-only Release PR
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::AUTOMATION_TOKEN secret is not set. Add a PAT in repository secrets so merged whatsmeow updates trigger main CI and release-please."
+            exit 1
+          fi
+
+          if [ -z "$PR_NUMBER" ]; then
+            PR_NUMBER=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" --jq '[.[] | select(.state == "open" and .base.ref == "main")] | .[0].number // empty')
+          fi
+
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No open PR targeting main found for $HEAD_SHA; skipping."
+            exit 0
+          fi
+
+          pr_json=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          author=$(printf '%s' "$pr_json" | jq -r '.user.login')
+          state=$(printf '%s' "$pr_json" | jq -r '.state')
+          draft=$(printf '%s' "$pr_json" | jq -r '.draft')
+          base_ref=$(printf '%s' "$pr_json" | jq -r '.base.ref')
+          head_repo=$(printf '%s' "$pr_json" | jq -r '.head.repo.full_name // ""')
+          pr_head_sha=$(printf '%s' "$pr_json" | jq -r '.head.sha')
+          head_ref=$(printf '%s' "$pr_json" | jq -r '.head.ref')
+          pr_title=$(printf '%s' "$pr_json" | jq -r '.title')
+          pr_body=$(printf '%s' "$pr_json" | jq -r '.body // ""' | tr -d '\r')
+
+          if [ "$state" != "open" ] || [ "$draft" = "true" ] || [ "$base_ref" != "main" ] || [ "$head_repo" != "$GITHUB_REPOSITORY" ] || [ "$pr_head_sha" != "$HEAD_SHA" ]; then
+            echo "Skipping auto-merge: PR #$PR_NUMBER metadata did not match open PR targeting main at $HEAD_SHA."
+            exit 0
+          fi
+
+          if [ "$head_ref" = "release-please--branches--main" ]; then
+            case "$pr_title" in
+              "chore(main): release "*) ;;
+              *)
+                echo "Skipping auto-merge: PR #$PR_NUMBER title '$pr_title' is not a whatsapp-reminder release PR."
+                exit 0
+                ;;
+            esac
+
+            if ! printf '%s' "$pr_body" | grep -qF "This PR was generated with [Release Please]"; then
+              echo "Skipping auto-merge: PR #$PR_NUMBER body missing Release Please marker."
+              exit 0
+            fi
+
+            files_ok=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq 'length > 0 and all(.[]; .filename == ".release-please-manifest.json" or .filename == "CHANGELOG.md")')
+            if [ "$files_ok" != "true" ]; then
+              echo "Skipping auto-merge: Release PR #$PR_NUMBER modifies files outside manifest/CHANGELOG."
+              exit 0
+            fi
+
+            bullets=$(printf '%s\n' "$pr_body" | grep -E '^\* ' || true)
+            if [ -z "$bullets" ]; then
+              echo "Skipping auto-merge: Release PR #$PR_NUMBER has no changelog entries."
+              exit 0
+            fi
+
+            non_whatsmeow=$(printf '%s\n' "$bullets" | grep -Ev '^\* \*\*deps:\*\* bump go\.mau\.fi/whatsmeow ' || true)
+            if [ -n "$non_whatsmeow" ]; then
+              echo "Skipping auto-merge: Release PR #$PR_NUMBER includes non-whatsmeow changes; leaving for manual merge."
+              exit 0
+            fi
+
+            merge_subject="$pr_title"
+          else
+            case "$head_ref" in
+              deps/whatsmeow) ;;
+              *)
+                echo "Skipping auto-merge: branch $head_ref is not a standalone whatsmeow update."
+                exit 0
+                ;;
+            esac
+
+            case "$pr_title" in
+              "build(deps): bump go.mau.fi/whatsmeow "*|"fix(deps): bump go.mau.fi/whatsmeow "*) ;;
+              *)
+                echo "Skipping auto-merge: PR title '$pr_title' is not a whatsmeow bump."
+                exit 0
+                ;;
+            esac
+
+            files_ok=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq 'length > 0 and all(.[]; .filename == "go.mod" or .filename == "go.sum")')
+            if [ "$files_ok" != "true" ]; then
+              echo "Skipping auto-merge: PR #$PR_NUMBER touches files other than go.mod/go.sum."
+              exit 0
+            fi
+
+            merge_subject=$(printf '%s' "$pr_title" | sed -E 's/^(build|chore|fix)\(deps\): /fix(deps): /')
+          fi
+
+          mergeable_state=$(printf '%s' "$pr_json" | jq -r '.mergeable_state // "unknown"')
+          if [ "$mergeable_state" = "unknown" ]; then
+            sleep 3
+            mergeable_state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.mergeable_state // "unknown"')
+          fi
+
+          if [ "$mergeable_state" = "dirty" ]; then
+            echo "::warning::PR #$PR_NUMBER has merge conflicts (mergeable_state=dirty); leaving for manual resolution."
+            exit 0
+          fi
+
+          if [ "$mergeable_state" = "clean" ] || [ "$mergeable_state" = "has_hooks" ]; then
+            gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --subject "$merge_subject" --match-head-commit "$HEAD_SHA"
+          elif [ "$mergeable_state" = "unstable" ]; then
+            echo "::warning::PR #$PR_NUMBER mergeable_state=unstable; leaving open until checks are clean."
+            exit 0
+          else
+            enabled=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json autoMergeRequest --jq '.autoMergeRequest != null')
+            if [ "$enabled" = "false" ]; then
+              gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash --subject "$merge_subject" --match-head-commit "$HEAD_SHA"
+            fi
+          fi

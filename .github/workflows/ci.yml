@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go lint, race tests, and coverage (>=85%)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check formatting (gofmt)
+        run: |
+          unformatted=$(gofmt -l cmd internal scripts web)
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Run Go vet
+        run: go vet ./...
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+
+      - name: Run Go race tests and enforce >=85% coverage
+        run: |
+          go test -race -coverprofile=coverage.out ./cmd/api ./internal/... ./scripts/genhash
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%", "", $3); print $3}')
+          echo "Total Go statement coverage: ${total}%"
+          awk -v cov="$total" 'BEGIN { if (cov + 0 < 85.0) { printf "Coverage %.2f%% is below 85%%\n", cov; exit 1 } }'
+
+  web:
+    name: Web lint, unit coverage (>=85%), and Playwright E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install web test dependencies
+        run: npm ci
+
+      - name: Run Biome static check
+        run: npm run lint
+
+      - name: Run web unit tests (>=85% line coverage)
+        run: npm run test:unit
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Warm Go module and build cache for E2E webServer
+        run: |
+          go mod download
+          go build -o /tmp/wa-e2e-warmup ./cmd/api
+          rm -f /tmp/wa-e2e-warmup
+
+      - name: Run FE E2E tests
+        run: npm run test:e2e
+
+  docker:
+    name: Docker build check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        id: go
+        with:
+          go-version-file: go.mod
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          build-args: GO_VERSION=${{ steps.go.outputs.go-version }}
+          cache-from: type=gha

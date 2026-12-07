@@ -1,0 +1,27 @@
+services:
+  whatsapp-reminder:
+    image: ghcr.io/hilmi-raif/whatsapp-reminder:latest
+    container_name: whatsapp-reminder
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+    env_file:
+      - .env
+    environment:
+      - DB_PATH=/app/data/whatsapp-reminder.db
+      - TZ=Asia/Jakarta
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: whatsapp-reminder-updater
+    restart: unless-stopped
+    command: --interval 1800 --cleanup --label-enable whatsapp-reminder
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

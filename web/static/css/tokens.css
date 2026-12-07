@@ -1,0 +1,86 @@
+@font-face {
+  font-family: "Cera Round Pro";
+  font-style: normal;
+  font-weight: 400;
+  src: url("/fonts/CeraRoundPro-Regular.woff") format("woff");
+}
+
+@font-face {
+  font-family: "Cera Round Pro";
+  font-style: normal;
+  font-weight: 500;
+  src: url("/fonts/CeraRoundPro-Medium.woff") format("woff");
+}
+
+@font-face {
+  font-family: "Cera Round Pro";
+  font-style: normal;
+  font-weight: 700;
+  src: url("/fonts/CeraRoundPro-Bold.woff") format("woff");
+}
+
+@font-face {
+  font-family: "Cera Round Pro";
+  font-style: normal;
+  font-weight: 900;
+  src: url("/fonts/CeraRoundPro-Black.woff") format("woff");
+}
+
+:root {
+  color-scheme: light;
+  --neo-bg: #ffffff;
+  --neo-text: #000000;
+  --neo-border: #000000;
+  --neo-shadow-color: #000000;
+  --neo-focus-color: #000000;
+  --neo-radius-sm: 0px;
+  --neo-radius-md: 0px;
+  --neo-radius-lg: 0px;
+  --neo-shadow: 4px 4px 0 var(--neo-shadow-color);
+  --neo-shadow-sm: 2px 2px 0 var(--neo-shadow-color);
+
+  --logo-outline: #000000;
+  --logo-fill: #eaff00;
+
+  --surface-1: #ffffff;
+  --surface-2: #f4f4f4;
+  --surface-3: #e0e0e0;
+  --surface-4: #ffffff;
+  --surface-5: #ffffff;
+  --surface-6: #eaff00;
+
+  --bg-color: var(--neo-bg);
+  --text-color: var(--neo-text);
+  --btn-bg: var(--surface-1);
+  --btn-text: var(--neo-text);
+  --btn-primary-bg: var(--surface-6);
+  --btn-primary-text: #000000;
+  --card-bg: var(--surface-1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --neo-bg: #0a0a0a;
+  --neo-text: #ffffff;
+  --neo-border: #737373;
+  --neo-shadow-color: #737373;
+  --neo-focus-color: #737373;
+
+  --logo-outline: #eaff00;
+  --logo-fill: #000000;
+
+  --surface-1: #121212;
+  --surface-2: #1c1c1c;
+  --surface-3: #282828;
+  --surface-4: #121212;
+  --surface-5: #121212;
+  --surface-6: #eaff00;
+
+  --bg-color: var(--neo-bg);
+  --text-color: var(--neo-text);
+  --btn-bg: var(--surface-1);
+  --btn-text: var(--neo-text);
+  --btn-primary-bg: var(--surface-6);
+  --btn-primary-text: #000000;
+  --card-bg: var(--surface-1);
+}

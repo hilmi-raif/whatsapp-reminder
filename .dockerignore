@@ -1,0 +1,14 @@
+.git
+.gitignore
+.idea
+.vscode
+node_modules
+web/e2e
+web/unit
+package.json
+package-lock.json
+biome.json
+playwright.config.js
+coverage
+test-results
+playwright-report
