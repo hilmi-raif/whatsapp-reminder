@@ -10,6 +10,8 @@ test.describe("WhatsApp Reminder E2E", () => {
     await page.goto("/");
     await expect(page.locator("#login-view")).toBeVisible();
     await expect(page.locator("#logout-btn")).toBeHidden();
+    await expect(page.locator("#app-version")).toBeVisible();
+    await expect(page.locator("#app-version")).toHaveText("vdev");
 
     await page.fill("#login-username", ADMIN_USER);
     await page.fill("#login-password", "wrong-pass");
@@ -31,11 +33,13 @@ test.describe("WhatsApp Reminder E2E", () => {
     await page.click('#login-form button[type="submit"]');
     await expect(page.locator("#app-view")).toBeVisible();
     await expect(page.locator("#logout-btn")).toBeVisible();
+    await expect(page.locator("#app-version")).toHaveText("vdev");
     await expect(page.locator("#reminders-empty")).toBeVisible();
     await expect(page.locator("#reminders-empty")).toHaveText("No reminders found.");
 
     await page.reload();
     await expect(page.locator("#app-view")).toBeVisible();
+    await expect(page.locator("#app-version")).toHaveText("vdev");
 
     await page.click("#theme-toggle");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -100,6 +104,66 @@ test.describe("WhatsApp Reminder E2E", () => {
 
     await page.click("#logout-btn");
     await expect(page.locator("#login-view")).toBeVisible();
+    await expect(page.locator("#app-version")).toBeVisible();
+    await expect(page.locator("#app-version")).toHaveText("vdev");
+  });
+
+  test("desktop reminder table closes at the last row and scrolls only when needed", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const reminders = Array.from({ length: 20 }, (_, i) => ({
+      id: String(i + 1),
+      message: i === 0 ? `Long reminder\n${"A line of details\n".repeat(12)}` : `Reminder ${i + 1}`,
+      scheduled_at: "2030-01-01T10:00:00Z",
+      recurrence: "0 10 * * *",
+      is_active: true,
+    }));
+    await page.route("**/api/reminders?*", async (route) => {
+      const search = new URL(route.request().url()).searchParams.get("search");
+      const data = search ? reminders.filter((row) => row.message.includes(search)) : reminders;
+      await route.fulfill({ json: { data, total: data.length } });
+    });
+
+    await page.goto("/");
+    await page.fill("#login-username", ADMIN_USER);
+    await page.fill("#login-password", ADMIN_PASS);
+    await page.click('#login-form button[type="submit"]');
+
+    const wrapper = page.locator(".table-wrapper");
+    const rows = page.locator("#reminders-list tr[data-id]");
+    const expectFrameAtLastRow = async () => {
+      await expect.poll(() => wrapper.evaluate((el) => {
+        const row = el.querySelector("tbody tr:last-child");
+        const border = Number.parseFloat(getComputedStyle(el).borderBottomWidth);
+        return Math.abs(el.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom - border);
+      })).toBeLessThan(1);
+    };
+
+    const search = page.locator("#search-input");
+    await search.fill("Long reminder");
+    await expect(rows).toHaveCount(1);
+    await expectFrameAtLastRow();
+    await expect.poll(() => rows.first().locator(".cell-scroll-text").first().evaluate(
+      (el) => el.scrollHeight > el.clientHeight,
+    )).toBe(true);
+
+    await search.fill("Reminder 2");
+    await expect(rows).toHaveCount(2);
+    await expectFrameAtLastRow();
+
+    await search.fill("");
+    await expect(rows).toHaveCount(20);
+    await expect.poll(() => wrapper.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await wrapper.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expectFrameAtLastRow();
+    await expect(wrapper.locator("thead th").first()).toBeInViewport();
+
+    await search.fill("no matching reminders");
+    await expect(page.locator("#reminders-empty")).toBeVisible();
+    const emptyGap = await wrapper.evaluate((el) => {
+      const empty = el.querySelector("#reminders-empty");
+      return el.getBoundingClientRect().bottom - empty.getBoundingClientRect().bottom;
+    });
+    expect(emptyGap).toBeLessThan(4);
   });
 
   test("mobile layout renders full-width header actions, custom sort dropdown, and card rows without horizontal overflow", async ({

@@ -23,13 +23,8 @@ describe("features/auth.js", () => {
     assert.equal(document.getElementById("login-view").hidden, false);
     assert.equal(document.getElementById("app-container").classList.contains("is-ready"), true);
 
-    fetchRouter = async () => mockResponse(200, { status: "ok", version: "0.1.0" });
+    fetchRouter = async () => mockResponse(200, { status: "ok" });
     await auth.bootApp({ onAuthenticated: async () => {} });
-    assert.equal(document.getElementById("app-version").textContent, "v0.1.0");
-
-    fetchRouter = async () => mockResponse(200, { status: "ok", version: "v1.9.9-test" });
-    await auth.bootApp({ onAuthenticated: async () => {} });
-    assert.equal(document.getElementById("app-version").textContent, "v1.9.9-test");
     assert.equal(document.getElementById("app-view").hidden, false);
 
     document.getElementById("theme-toggle").click();

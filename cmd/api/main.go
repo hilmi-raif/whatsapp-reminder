@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
+	"html/template"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -261,6 +263,29 @@ func buildRouter(adminUser, adminPassHash string, loginLimiter *loginLimiter, ap
 	})
 
 	if staticFS != nil {
+		if source, err := fs.ReadFile(staticFS, "index.html"); err == nil {
+			label := Version
+			if !strings.HasPrefix(strings.ToLower(label), "v") {
+				label = "v" + label
+			}
+			var index bytes.Buffer
+			page, renderErr := template.New("index.html").Parse(string(source))
+			if renderErr == nil {
+				renderErr = page.Execute(&index, struct{ Version string }{Version: label})
+			}
+			if renderErr != nil {
+				slog.Error("failed to render index", "err", renderErr)
+			}
+			r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+				if renderErr != nil {
+					http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+					return
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				_, _ = w.Write(index.Bytes())
+			})
+		}
 		FileServer(r, "/", http.FS(staticFS))
 	}
 	return r

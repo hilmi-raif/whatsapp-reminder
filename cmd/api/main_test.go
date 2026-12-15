@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/hilmi-raif/whatsapp-reminder/internal/handler"
@@ -61,6 +62,42 @@ func TestLoadAuthConfigAndVersion(t *testing.T) {
 	Version = "dev"
 	_ = getVersion()
 	Version = origVersion
+}
+
+func TestPublicIndexShowsBuildVersion(t *testing.T) {
+	previous := Version
+	t.Cleanup(func() { Version = previous })
+	staticFS, err := fs.Sub(web.StaticAssets, "static")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ version, label string }{
+		{"dev", "vdev"},
+		{"1.2.3", "v1.2.3"},
+		{"v1.2.3", "v1.2.3"},
+		{"dev<&", "vdev&lt;&amp;"},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			Version = tc.version
+			router := buildRouter("admin", "", nil, &handler.APIHandler{}, staticFS)
+			res := httptest.NewRecorder()
+			router.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/", nil))
+			want := `class="app-version-badge">` + tc.label + `</span>`
+			if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), want) {
+				t.Fatalf("public index status %d, missing %s", res.Code, want)
+			}
+		})
+	}
+}
+
+func TestPublicIndexRejectsInvalidTemplate(t *testing.T) {
+	staticFS := fstest.MapFS{"index.html": {Data: []byte(`{{ .Version`)}}
+	router := buildRouter("admin", "", nil, &handler.APIHandler{}, staticFS)
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/", nil))
+	if res.Code != http.StatusInternalServerError || strings.Contains(res.Body.String(), "{{ .Version") {
+		t.Fatalf("expected a generic 500 for the invalid template, got %d: %s", res.Code, res.Body.String())
+	}
 }
 
 func TestRouterAuthMiddlewareSecurityHeadersAndStatic(t *testing.T) {

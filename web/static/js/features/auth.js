@@ -115,24 +115,11 @@ export function initAuth({ onAuthenticated }) {
   });
 }
 
-function formatVersion(version) {
-  const value = String(version || "").trim();
-  if (!value) return "";
-  return /^v/i.test(value) ? value : `v${value}`;
-}
-
 export async function bootApp({ onAuthenticated }) {
   applyLanguage(getLang());
   try {
     const res = await authApi.session();
     if (res.ok) {
-      const data = await res.json().catch(() => ({}));
-      const verEl = $("app-version");
-      const versionText = formatVersion(data?.version);
-      if (verEl && versionText) {
-        verEl.textContent = versionText;
-        verEl.title = versionText;
-      }
       await showApp(onAuthenticated);
     } else {
       showLogin();
