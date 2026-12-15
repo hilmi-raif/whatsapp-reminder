@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.4](https://github.com/hilmi-raif/whatsapp-reminder/compare/v1.0.3...v1.0.4) (2026-12-15)
+
+
+### Bug Fixes
+
+* **web:** fit reminder table and show the running build version ([dbe5fd7](https://github.com/hilmi-raif/whatsapp-reminder/commit/dbe5fd76030459006531ee6802515a1112f39d25))
+
 ## [1.0.3](https://github.com/hilmi-raif/whatsapp-reminder/compare/v1.0.2...v1.0.3) (2026-12-15)
 
 
