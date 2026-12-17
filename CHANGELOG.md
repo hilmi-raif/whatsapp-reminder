@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.5](https://github.com/hilmi-raif/whatsapp-reminder/compare/v1.0.4...v1.0.5) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** bump go.mau.fi/whatsmeow to v0.0.0-20261216173742-6986d8707c02 ([3f98b8c](https://github.com/hilmi-raif/whatsapp-reminder/commit/3f98b8cbfc18a6aceac92f4ac459cad0f11c8693))
+
 ## [1.0.4](https://github.com/hilmi-raif/whatsapp-reminder/compare/v1.0.3...v1.0.4) (2026-12-15)
 
 
