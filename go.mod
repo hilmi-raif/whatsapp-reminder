@@ -10,7 +10,7 @@ require (
 	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
-	go.mau.fi/whatsmeow v0.0.0-20261221172530-a05cc9d48b9a
+	go.mau.fi/whatsmeow v0.0.0-20261222190848-64f7de68a738
 	golang.org/x/crypto v0.62.0
 	google.golang.org/protobuf v1.36.12
 )
